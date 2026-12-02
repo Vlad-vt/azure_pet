@@ -80,7 +80,7 @@ async def ingested(engine: AsyncEngine, embedder: OnnxEmbedder) -> dict[str, flo
 
     rows = load_catalog_rows(CATALOG)[:SUBSET_SIZE]
     async with engine.begin() as conn:
-        await conn.execute(text("TRUNCATE skus"))
+        await conn.execute(text("TRUNCATE skus CASCADE"))
     records = build_records(rows, embedder)
     written = await upsert_records(engine, records)
     async with engine.begin() as conn:

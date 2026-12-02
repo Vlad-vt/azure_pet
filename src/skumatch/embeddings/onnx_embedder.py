@@ -49,6 +49,10 @@ class OnnxEmbedder:
         self._lock = threading.Lock()
         self.dim = int(self._session.get_outputs()[0].shape[-1] or 384)
 
+    @property
+    def name(self) -> str:
+        return "onnx/multilingual-e5-small-int8"
+
     @classmethod
     def from_env(cls, model_dir: Path, threads: int = 0) -> OnnxEmbedder:
         env_threads = int(os.environ.get("OMP_NUM_THREADS", "0") or 0)

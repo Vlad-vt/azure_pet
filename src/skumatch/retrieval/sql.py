@@ -53,7 +53,19 @@ trgm AS (
     ) t
 )"""
 
-_BRANCHES: Final = {"dense": _DENSE, "fts": _FTS, "trgm": _TRGM}
+# Benchmark-only: nearest neighbours from an external model's vectors (sku_embeddings).
+_DENSE_EXT: Final = """
+dense_ext AS (
+    SELECT id, 'dense_ext'::text AS retriever,
+           row_number() OVER (ORDER BY dist, id) AS rnk, 1 - dist AS score
+    FROM (
+        SELECT sku_id AS id, embedding <=> CAST(:vec_ext AS vector) AS dist
+        FROM sku_embeddings WHERE model = :ext_model
+        ORDER BY embedding <=> CAST(:vec_ext AS vector) LIMIT :k
+    ) de
+)"""
+
+_BRANCHES: Final = {"dense": _DENSE, "fts": _FTS, "trgm": _TRGM, "dense_ext": _DENSE_EXT}
 SKU_COLUMNS: Final = (
     "ean",
     "name",

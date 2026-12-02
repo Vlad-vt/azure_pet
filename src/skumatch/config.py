@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     embedding_batch_size: int = 64
     embedding_threads: int = 0  # 0 -> onnxruntime default (physical cores)
 
+    # Azure OpenAI (offline benchmark + LLM judge only; keyless Entra ID auth)
+    aoai_endpoint: str | None = None
+    aoai_embedding_deployment: str = "text-embedding-3-small"
+    aoai_judge_deployment: str = "gpt-4.1-mini"
+
     # Retrieval / fusion
     rrf_k: int = Field(default=60, ge=1)
     rrf_w_dense: float = Field(default=0.5, ge=0.0)  # dev-tuned (docs/eval_report.md)

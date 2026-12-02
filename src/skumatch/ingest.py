@@ -7,10 +7,12 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+import numpy.typing as npt
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from skumatch.db.models import Sku
+from skumatch.db.models import Sku, SkuEmbedding
 from skumatch.embeddings import OnnxEmbedder
 from skumatch.logging import get_logger
 from skumatch.normalize import normalize_for_search
@@ -108,3 +110,33 @@ async def ingest_catalog(
     }
     log.info("ingest_complete", **stats)
     return stats
+
+
+async def upsert_external_embeddings(
+    engine: AsyncEngine,
+    model: str,
+    sku_ids: Sequence[int],
+    vectors: npt.NDArray[np.float32],
+    chunk: int = 500,
+) -> int:
+    """Store vectors from an external embedding model (benchmark) in one transaction."""
+    if len(sku_ids) != len(vectors):
+        raise ValueError("sku_ids and vectors must have the same length")
+    table = SkuEmbedding.__table__.c
+    written = 0
+    async with engine.begin() as conn:
+        for start in range(0, len(sku_ids), chunk):
+            part = [
+                {"sku_id": int(i), "model": model, "embedding": v}
+                for i, v in zip(
+                    sku_ids[start : start + chunk], vectors[start : start + chunk], strict=True
+                )
+            ]
+            stmt = insert(SkuEmbedding).values(part)
+            stmt = stmt.on_conflict_do_update(
+                index_elements=[table.sku_id, table.model],
+                set_={"embedding": stmt.excluded.embedding, "updated_at": stmt.excluded.updated_at},
+            )
+            await conn.execute(stmt)
+            written += len(part)
+    return written

@@ -101,19 +101,32 @@ class RetrievalLists:
     db_ms: float
 
 
-def fuse(
-    lists: RetrievalLists, mode: MatchMode, cfg: FusionConfig, top_k: int
+def fuse_retrievers(
+    lists: RetrievalLists,
+    retrievers: Sequence[str],
+    cfg: FusionConfig,
+    top_k: int,
+    *,
+    unit_list: bool,
 ) -> list[tuple[int, float]]:
-    """Pure fusion step: RRF over the mode's retrievers (+ unit-agreement list for hybrid)."""
-    ranked = {r: lists.ranked.get(r, []) for r in _RETRIEVERS[mode]}
-    weights = cfg.weights()
+    """RRF over an explicit retriever set. ``dense_ext`` (external embedding model, benchmark
+    only) takes the dense weight so it is a drop-in replacement for the ONNX ``dense`` list."""
+    ranked = {r: lists.ranked.get(r, []) for r in retrievers}
+    weights = {**cfg.weights(), "dense_ext": cfg.w_dense}
     inputs: dict[str, list[int]] = dict(ranked)
-    if mode is MatchMode.HYBRID and lists.query_quantity is not None and cfg.w_unit > 0:
-        # Unit agreement is a 4th ranked list: unit-matching candidates in pre-fusion order,
+    if unit_list and lists.query_quantity is not None and cfg.w_unit > 0:
+        # Unit agreement is an extra ranked list: unit-matching candidates in pre-fusion order,
         # restricted to the pre-fusion top `unit_window` so it re-orders, never injects.
         pre = reciprocal_rank_fusion(ranked, weights, cfg.k)[: cfg.unit_window]
         inputs["unit"] = [i for i, _ in pre if lists.unit_ok.get(i)]
     return reciprocal_rank_fusion(inputs, weights, cfg.k)[:top_k]
+
+
+def fuse(
+    lists: RetrievalLists, mode: MatchMode, cfg: FusionConfig, top_k: int
+) -> list[tuple[int, float]]:
+    """Pure fusion step used by the API: RRF over the mode's retrievers (+ unit list)."""
+    return fuse_retrievers(lists, _RETRIEVERS[mode], cfg, top_k, unit_list=mode is MatchMode.HYBRID)
 
 
 def _vec_literal(vec: npt.NDArray[np.float32]) -> str:
@@ -197,8 +210,13 @@ class MatchEngine:
         *,
         retrievers: tuple[str, ...] = ("dense", "fts", "trgm"),
         fusion: FusionConfig | None = None,
+        vec_ext: npt.NDArray[np.float32] | None = None,
+        ext_model: str | None = None,
     ) -> RetrievalLists:
-        """Run the retrievers once and return their ranked lists (used by the API and eval)."""
+        """Run the retrievers once and return their ranked lists (used by the API and eval).
+
+        ``dense_ext`` needs ``vec_ext`` + ``ext_model`` (vectors from an external embedding
+        model stored in ``sku_embeddings``; benchmark only)."""
         cfg = fusion or self.fusion
         normalized = normalize_for_search(query)
         q_qty = parse_quantity(normalized)
@@ -211,6 +229,11 @@ class MatchEngine:
         }
         if vec is not None:
             params["vec"] = _vec_literal(vec)
+        if "dense_ext" in retrievers:
+            if vec_ext is None or ext_model is None:
+                raise ValueError("dense_ext requires vec_ext and ext_model")
+            params["vec_ext"] = _vec_literal(vec_ext)
+            params["ext_model"] = ext_model
 
         sql = retrieval_sql(retrievers)
         t0 = time.perf_counter()
