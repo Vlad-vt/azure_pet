@@ -3,7 +3,7 @@ PY ?= .venv/bin/python
 UV ?= uv
 export PYTHONPATH := src
 
-.PHONY: help install lint typecheck test test-unit test-integration check up down model data ingest serve eval explain helm-lint bicep-build clean
+.PHONY: help install lint typecheck test test-unit test-integration check up down model data ingest serve eval explain index-tuning embed-external judge helm-lint bicep-build clean
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-18s %s\n",$$1,$$2}'
@@ -55,6 +55,9 @@ serve: ## Run API locally
 
 eval: ## Benchmark dense vs lexical vs hybrid, log to MLflow, write docs/eval_report.md
 	$(PY) scripts/eval.py
+
+index-tuning: ## HNSW m/ef_construction/ef_search sweep -> MLflow + docs/index_tuning.md
+	$(PY) scripts/index_tuning.py
 
 explain: ## EXPLAIN ANALYZE the three retrieval queries
 	$(PY) scripts/explain.py
