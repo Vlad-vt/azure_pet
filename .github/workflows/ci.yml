@@ -71,7 +71,7 @@ jobs:
         run: uv run --frozen pytest -q
 
   helm:
-    name: helm lint
+    name: helm lint · kubeconform (default + AKS)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -81,11 +81,19 @@ jobs:
           version: v3.16.3
       - name: helm lint --strict
         run: helm lint infra/helm/skumatch --strict --set database.password=ci-dummy
-      - name: helm template
-        run: helm template skumatch infra/helm/skumatch --set database.password=ci-dummy > /dev/null
+      - name: helm lint (AKS overlay)
+        run: helm lint infra/helm/skumatch --strict -f infra/helm/skumatch/values-aks.yaml
+      - name: kubeconform (Kubernetes 1.31, strict)
+        run: |
+          curl -fsSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz \
+            | tar -xz -C /usr/local/bin kubeconform
+          helm template skumatch infra/helm/skumatch --set database.password=ci-dummy \
+            | kubeconform -strict -summary -kubernetes-version 1.31.0 -
+          helm template skumatch infra/helm/skumatch -n skumatch -f infra/helm/skumatch/values-aks.yaml \
+            | kubeconform -strict -summary -kubernetes-version 1.31.0 -
 
   bicep:
-    name: bicep build
+    name: bicep build (ACA, Azure OpenAI, AKS)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -93,7 +101,7 @@ jobs:
       - name: az bicep build
         run: |
           az bicep install
-          az bicep build --file infra/bicep/main.bicep --stdout > /dev/null
+          for f in main aoai aks; do az bicep build --file "infra/bicep/$f.bicep" --stdout > /dev/null; done
 
   terraform:
     name: terraform (AWS prototype) validate · tflint · checkov

@@ -13,6 +13,16 @@ replicaCount: 2
 serviceAccount:
   create: true
   name: ""
+  annotations: {}
+
+podLabels: {}
+
+ingress:
+  enabled: false
+  className: ""
+  host: ""
+  annotations: {}
+  tls: false
 
 podSecurityContext:
   runAsNonRoot: true

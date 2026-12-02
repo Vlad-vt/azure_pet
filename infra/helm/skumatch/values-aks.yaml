@@ -1,0 +1,45 @@
+# AKS overlay: helm upgrade --install skumatch infra/helm/skumatch -n skumatch --create-namespace \
+#   -f infra/helm/skumatch/values-aks.yaml --set database.existingSecret=skumatch-db \
+#   --set serviceAccount.annotations."azure\.workload\.identity/client-id"=<appIdentityClientId>
+# Cluster: infra/bicep/aks.bicep (application routing add-on, workload identity, Cilium).
+
+image:
+  repository: ghcr.io/vlad-vt/azure_pet
+  tag: latest
+
+replicaCount: 2
+
+serviceAccount:
+  create: true
+  name: skumatch           # matches the federated credential subject in aks.bicep
+  annotations:
+    azure.workload.identity/client-id: "00000000-0000-0000-0000-000000000000"
+
+podLabels:
+  azure.workload.identity/use: "true"
+
+ingress:
+  enabled: true
+  className: webapprouting.kubernetes.azure.com   # managed NGINX (application routing add-on)
+  host: ""
+  tls: false
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 70
+
+database:
+  host: skumatch-pg.postgres.database.azure.com   # Azure Database for PostgreSQL Flexible Server
+  port: 5432
+  name: skumatch
+  sslmode: require
+  existingSecret: skumatch-db                      # keys: username, password
+
+pgbouncer:
+  enabled: true
+  replicaCount: 2
+
+migrations:
+  enabled: true

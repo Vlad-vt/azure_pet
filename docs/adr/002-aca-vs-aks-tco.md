@@ -32,9 +32,18 @@ Run on **Azure Container Apps (Consumption)**: `0.5 vCPU / 1 GiB`, `minReplicas:
 `maxReplicas: 2`, HTTP-concurrency scaling, single-revision mode with readiness-gated rollout,
 and Alembic migrations as a **Container Apps Job** that gates every deploy.
 
-Stay **Kubernetes-ready without paying for a cluster**: the Helm chart in `infra/helm/skumatch`
-(Deployment, Service, HPA, PDB, PgBouncer, pre-upgrade migration hook, restricted pod security)
-is linted and rendered in CI (`helm lint --strict`, `helm template`).
+Stay **Kubernetes-ready without paying for a cluster**:
+
+- Helm chart `infra/helm/skumatch` (Deployment, Service, Ingress, HPA, PDB, PgBouncer,
+  pre-upgrade Alembic hook, restricted pod security, read-only root FS);
+- AKS overlay `values-aks.yaml` (application-routing ingress, workload identity, PgBouncer in
+  front of Flexible Server);
+- AKS cluster as code `infra/bicep/aks.bicep` (Free tier, 1–2 × B2s autoscaling, Azure CNI
+  Overlay + Cilium, OIDC issuer + workload identity with a federated credential for the app's
+  service account, Entra-only auth, automatic patch upgrades).
+
+CI validates all of it on every push: `bicep build` (fully typed API version), `helm lint
+--strict` for both value sets, and `kubeconform -strict` against the Kubernetes 1.31 schemas.
 
 ## Consequences
 
