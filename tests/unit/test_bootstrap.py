@@ -29,3 +29,20 @@ def test_logging_redacts_sensitive_fields(capsys: pytest.CaptureFixture[str]) ->
     assert record["query"] == "[redacted]"
     assert record["vector"] == "[redacted]"
     assert record["n"] == 1
+
+
+def test_database_url_assembled_from_parts_with_encoding() -> None:
+    s = Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        db_host="db.example",
+        db_user="app",
+        db_password="p@ss:w/rd#1",
+        db_name="skumatch",
+    )
+    assert s.database_url == "postgresql+asyncpg://app:p%40ss%3Aw%2Frd%231@db.example:5432/skumatch"
+    assert "p@ss" not in repr(s)
+
+
+def test_database_parts_require_credentials() -> None:
+    with pytest.raises(ValueError):
+        Settings(_env_file=None, db_host="db.example")  # type: ignore[call-arg]

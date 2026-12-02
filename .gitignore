@@ -40,3 +40,10 @@ infra/helm/**/charts/*.tgz
 .vscode/
 .DS_Store
 *.whl
+
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+backend.hcl

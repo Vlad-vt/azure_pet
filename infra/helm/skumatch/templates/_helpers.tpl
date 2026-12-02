@@ -52,3 +52,23 @@ app.kubernetes.io/instance: {{ .Release.Name }}
       name: {{ include "skumatch.dbSecretName" . }}
       key: password
 {{- end -}}
+
+{{/* App/migration DB settings: discrete parts, the app URL-encodes the password itself. */}}
+{{- define "skumatch.appDbEnv" -}}
+- name: SKUMATCH_DB_USER
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "skumatch.dbSecretName" .ctx }}
+      key: username
+- name: SKUMATCH_DB_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "skumatch.dbSecretName" .ctx }}
+      key: password
+- name: SKUMATCH_DB_HOST
+  value: {{ .host | quote }}
+- name: SKUMATCH_DB_PORT
+  value: {{ .port | quote }}
+- name: SKUMATCH_DB_NAME
+  value: {{ .ctx.Values.database.name | quote }}
+{{- end -}}

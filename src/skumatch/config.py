@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
+from urllib.parse import quote
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,7 +19,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    env: Literal["local", "test", "ci", "azure", "k8s"] = "local"
+    env: Literal["local", "test", "ci", "azure", "k8s", "aws"] = "local"
     log_level: str = "INFO"
     log_json: bool = True
 
@@ -35,6 +36,13 @@ class Settings(BaseSettings):
     # off, the engine retries a match once on a dropped connection instead (see MatchEngine).
     db_pool_pre_ping: bool = True
     db_ssl: bool = False
+    # Alternative to a full URL: discrete parts (ECS/Kubernetes secrets inject the password on
+    # its own). When `db_host` is set the URL is assembled with the password URL-encoded.
+    db_host: str | None = None
+    db_port: int = 5432
+    db_name: str = "skumatch"
+    db_user: str | None = None
+    db_password: str | None = Field(default=None, repr=False)
 
     # Embeddings
     model_dir: Path = Path("./models/multilingual-e5-small")
@@ -65,6 +73,19 @@ class Settings(BaseSettings):
             "hnsw.ef_search": str(max(self.hnsw_ef_search, self.candidates_per_retriever)),
             "pg_trgm.similarity_threshold": str(self.trgm_threshold),
         }
+
+    @model_validator(mode="after")
+    def _assemble_url(self) -> Self:
+        if self.db_host:
+            if not (self.db_user and self.db_password):
+                raise ValueError(
+                    "SKUMATCH_DB_HOST requires SKUMATCH_DB_USER and SKUMATCH_DB_PASSWORD"
+                )
+            self.database_url = (
+                f"postgresql+asyncpg://{quote(self.db_user, safe='')}:"
+                f"{quote(self.db_password, safe='')}@{self.db_host}:{self.db_port}/{self.db_name}"
+            )
+        return self
 
     @property
     def migration_url(self) -> str:

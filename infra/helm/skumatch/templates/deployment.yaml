@@ -43,7 +43,6 @@ spec:
             - name: http
               containerPort: {{ .Values.service.targetPort }}
           env:
-            {{- include "skumatch.dbEnv" . | nindent 12 }}
             - name: SKUMATCH_ENV
               value: k8s
             - name: SKUMATCH_LOG_LEVEL
@@ -57,15 +56,13 @@ spec:
             - name: SKUMATCH_DB_MAX_OVERFLOW
               value: {{ .Values.app.dbMaxOverflow | quote }}
             {{- if .Values.pgbouncer.enabled }}
+            {{- include "skumatch.appDbEnv" (dict "ctx" . "host" (printf "%s-pgbouncer" (include "skumatch.fullname" .)) "port" .Values.pgbouncer.port) | nindent 12 }}
             - name: SKUMATCH_DB_PGBOUNCER
               value: "true"
-            - name: SKUMATCH_DATABASE_URL
-              value: "postgresql+asyncpg://$(DB_USER):$(DB_PASSWORD)@{{ include "skumatch.fullname" . }}-pgbouncer:{{ .Values.pgbouncer.port }}/{{ .Values.database.name }}"
             {{- else }}
+            {{- include "skumatch.appDbEnv" (dict "ctx" . "host" .Values.database.host "port" .Values.database.port) | nindent 12 }}
             - name: SKUMATCH_DB_SSL
               value: {{ eq .Values.database.sslmode "require" | quote }}
-            - name: SKUMATCH_DATABASE_URL
-              value: "postgresql+asyncpg://$(DB_USER):$(DB_PASSWORD)@{{ .Values.database.host }}:{{ .Values.database.port }}/{{ .Values.database.name }}"
             {{- end }}
             {{- with .Values.app.extraEnv }}
             {{- toYaml . | nindent 12 }}

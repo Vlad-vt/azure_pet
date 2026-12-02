@@ -95,6 +95,32 @@ jobs:
           az bicep install
           az bicep build --file infra/bicep/main.bicep --stdout > /dev/null
 
+  terraform:
+    name: terraform (AWS prototype) validate · tflint · checkov
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: infra/terraform/aws
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - name: terraform fmt
+        run: terraform fmt -check -recursive
+      - name: terraform validate
+        run: terraform init -backend=false -input=false && terraform validate
+      - uses: terraform-linters/setup-tflint@v4
+        with:
+          tflint_version: v0.54.0
+      - name: tflint (AWS ruleset)
+        run: tflint --init && tflint --format compact
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: checkov
+        run: pipx run --spec checkov==3.4.14 checkov -d . --framework terraform --compact --quiet
+
   docker:
     name: docker build (no push)
     if: github.event_name == 'pull_request'
