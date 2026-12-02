@@ -4,8 +4,10 @@
 > Execution log: GitHub Issue #1 (`Execution Log & Cross-Device Handoff`).
 
 ## Current Stage & Last Tag
-- **Current stage:** Stage 5 — Azure IaC, Helm & ADRs ✅ (live API verified, DB stopped).
-  Next: Stage 6 — OIDC CI/CD & final polish.
+- **Current stage:** Stage 6 — OIDC CI/CD & final polish 🟡, plus the CV-alignment work
+  (Azure OpenAI benchmark, LLM judge, index tuning, AWS/AKS IaC). Blockers: GitHub Actions
+  secrets/variables not visible to workflows; Azure OpenAI creation blocked by Azure (715-123420);
+  Langfuse keys return 401.
 - **Last tag:** `v0.5-infra`
 
 | Tag | Commit | Notes |
@@ -81,6 +83,21 @@
 - **Stage 5 (deployed):** Azure cleanup, Bicep deploy (`rg-skumatch-chn`), `migrate` + `ingest`
   jobs in the cloud, live smoke test, budget `skumatch-monthly`, `docs/adr/003-cross-region-topology.md`,
   round-trip optimisations (joined SQL, pinned GUCs + autocommit, no pre-ping + retry-on-drop)
+- **Stage 6 / CV alignment (2026-12-02):**
+  - OIDC: Entra app `gh-oidc-skumatch`, federated credentials (`main`, `environment:production`),
+    Contributor on `rg-skumatch-chn` only; `deploy.yml` checks configuration explicitly,
+    `db-power.yml` runs in the `production` environment
+  - Embeddings: `Embedder` protocol, keyless `AzureOpenAIEmbedder`, Alembic `0002`
+    (`sku_embeddings`, HNSW, cascading FK), `dense_ext` retriever, `fuse_retrievers()`,
+    `scripts/embed_external.py`, `scripts/eval_embeddings.py`, `infra/bicep/aoai.bicep`, ADR-004
+  - LLM judge: `prompts/judge/v1.txt`, `v2.txt`; `scripts/judge.py` (validation on
+    hard-negative pairs + miss audit), MLflow experiment `skumatch-llm-judge`, Langfuse REST
+    tracing + prompt sync
+  - Index tuning: `scripts/index_tuning.py` → `docs/index_tuning.md`, MLflow `skumatch-index-tuning`
+  - Consistency tests: `tests/integration/test_consistency.py`
+  - AWS: `infra/terraform/aws` (ECR, ECS Fargate, ALB, RDS pgvector, Secrets Manager, OIDC role,
+    budget), ADR-005; AKS: `infra/bicep/aks.bicep`, `values-aks.yaml`, chart Ingress
+  - App: DB settings from discrete parts (URL-encoded password) for ECS / Kubernetes secrets
 
 ## Verified Metrics & Commands
 ```text
@@ -117,6 +134,12 @@ job migrate 33 s | job ingest 96 s (8,000 SKUs) | cold start from zero ~27 s
 server p50 50.7 ms / p95 82.7 ms (db p50 40.6 ms, embed 6.5 ms) — was 195.8 / 229.4 before ADR-003 fixes
 live R@1 = 0.94 | /v1/match/batch (100 lines) 4.6 s | pytest -> 78 passed
 budget skumatch-monthly: $30/month, alerts at 16.7 % / 50 % / 100 % (actual) -> Owner role
+# Stage 6 / CV alignment
+pytest -> 97 passed (unit + integration incl. consistency and dense_ext parity)
+HNSW sweep (300 queries, 8k SKUs): m16/efc64/ef80 recall@50 0.986, p50 2.2 ms (docs/index_tuning.md)
+terraform validate ok | tflint 0 issues | checkov 169 passed / 0 failed / 17 justified skips
+kubeconform -strict (K8s 1.31): default 9/9 valid, AKS overlay 9/9 valid | bicep main/aoai/aks 0 warnings
+GitHub Actions ci: all jobs green (tests, helm+kubeconform, bicep, terraform)
 ```
 
 ## Azure Resources State
@@ -132,6 +155,8 @@ soft-deleted Cognitive Services accounts; no soft-deleted Key Vaults existed.
 | Container App | `skumatch-api` (0.5 vCPU / 1 GiB, min 0 / max 2), image `:94fbc89176a1` | switzerlandnorth | Running (scale-to-zero) |
 | ACA Jobs | `skumatch-migrate`, `skumatch-ingest` | switzerlandnorth | both Succeeded (2026-11-24) |
 | Budget | `skumatch-monthly` ($30; alerts $5/$15/$30 → Owner) | subscription | Active |
+| Entra app | `gh-oidc-skumatch` (federated: `main`, `environment:production`; Contributor on RG) | tenant | Active |
+| Azure OpenAI | `infra/bicep/aoai.bicep` | germanywestcentral (EU data zone) | **not created** — Azure `715-123420` |
 | PostgreSQL Flexible | `skumatch-pg-t6ucewwfw43f6` (B1ms, PG 16, 32 GiB, no HA) | **denmarkeast** | **Stopped** |
 
 Public URL (after the real image is deployed):
@@ -200,19 +225,23 @@ Hence the API runs in `switzerlandnorth` and the database in `denmarkeast`; see
   the runtime environment was verified with `uv sync --frozen --no-dev --extra data --no-editable`.
 
 ## Exact Next Steps
-1. ✅ Stage 0 cleanup · ✅ ghcr public · ✅ infra deployed · ✅ migrate/ingest · ✅ smoke test · ✅ budget.
-2. Stage 6 — OIDC: create the Entra app + federated credentials (`main`,
-   `environment:production`) and a Contributor assignment on `rg-skumatch-chn` (agent can do the
-   `az` part). The GitHub secrets/variables must be set by the owner (agent has no `gh` write):
-   secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`; variables
-   `AZURE_RG=rg-skumatch-chn`, `ACA_APP=skumatch-api`, `ACA_MIGRATE_JOB=skumatch-migrate`,
-   `ACA_INGEST_JOB=skumatch-ingest`, `PG_SERVER=skumatch-pg-t6ucewwfw43f6`.
-3. Run Actions → deploy (workflow_dispatch) → expect green: migration gate, new revision, smoke
-   test, DB restored to Stopped. Then Actions → db-power → `status`.
-4. Final README polish, `v1.0-release`; push all tags from a workstation (tag table above).
-
-To demo: `az postgres flexible-server start -g rg-skumatch-chn -n skumatch-pg-t6ucewwfw43f6`
-(or Actions → db-power → start), open `/docs`, then stop the DB again.
+1. **Owner — GitHub configuration.** Settings → Secrets and variables → **Actions** (not
+   Codespaces/Dependabot): secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`;
+   variables `AZURE_RG=rg-skumatch-chn`, `ACA_APP=skumatch-api`, `ACA_MIGRATE_JOB=skumatch-migrate`,
+   `ACA_INGEST_JOB=skumatch-ingest`, `PG_SERVER=skumatch-pg-t6ucewwfw43f6`. Then Actions → deploy →
+   Run workflow → expect green (configuration check, OIDC login, DB start, migration gate,
+   revision, smoke test, DB back to Stopped); Actions → db-power → `status`.
+2. **Owner — Azure OpenAI.** Azure returns `715-123420 unusual activity` for any Cognitive
+   Services account. Try once in the portal (Azure OpenAI → Create, `germanywestcentral`); if it
+   is blocked too, open a support request. Then:
+   `az deployment group create -g rg-skumatch-chn --template-file infra/bicep/aoai.bicep -p userPrincipalId=$(az ad signed-in-user show --query id -o tsv)`,
+   allow `<account>.openai.azure.com` in the cloud environment, set `SKUMATCH_AOAI_ENDPOINT`, run
+   `make embed-external eval-embeddings judge` (local PostgreSQL), commit the generated
+   `docs/embedding_benchmark.md` and `docs/judge_report.md`.
+3. **Owner — Langfuse.** The saved keys return 401 on `cloud.langfuse.com`. Re-create the keys in
+   an **EU** project and update the environment's network secret (username = public key,
+   password = secret key). `scripts/judge.py` then syncs prompt versions and traces judgements.
+4. Tag `v1.0-release`; push all tags from a workstation (tag table above).
 
 ### Quick Resume Prompt for Another Device
 ```text

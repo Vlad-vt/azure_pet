@@ -25,6 +25,18 @@ demos — `readyz` returns 503 until it is started).
   labelled invoice lines from a seeded generator (4 failure slices).
 - **Honest evaluation:** dev/test split, paired bootstrap + exact sign tests, ablations, MLflow,
   documented negative results ([`docs/eval_report.md`](docs/eval_report.md)).
+- **Index tuning & consistency:** HNSW `m` / `ef_construction` / `ef_search` sweep vs exact kNN
+  in MLflow ([`docs/index_tuning.md`](docs/index_tuning.md)); vectors live in the same rows /
+  transactions as catalog data, with integration tests for atomic rollback and cascades.
+- **Embedding provider comparison:** keyless Azure OpenAI (`text-embedding-3-small`, EU data
+  zone) behind the same `Embedder` protocol as the CPU ONNX model, side table + `dense_ext`
+  retriever, benchmark script for quality / latency / cost ([ADR-004](docs/adr/004-embedding-provider.md)).
+- **LLM-as-a-judge:** versioned prompts (`prompts/judge/`), judge validated on ambiguous SKUs
+  (ground truth vs near-identical sibling), Hybrid-miss audit, MLflow + Langfuse tracing.
+- **Multi-cloud ready:** AWS (ECR, ECS Fargate, ALB, RDS pgvector, GitHub OIDC) in Terraform and
+  AKS in Bicep + Helm overlay — both validated in CI (`terraform validate`, `tflint`, `checkov`,
+  `kubeconform`), not deployed ([ADR-002](docs/adr/002-aca-vs-aks-tco.md),
+  [ADR-005](docs/adr/005-aws-prototype-tco.md)).
 - **Production plumbing:** FastAPI, async SQLAlchemy 2.0, Alembic migration gate, structured logs
   without payloads, Bicep IaC, OIDC CI/CD, Helm chart with PgBouncer for Kubernetes.
 
@@ -124,6 +136,9 @@ make ingest             # Alembic migrations + embed + load 8,000 SKUs
 make serve              # http://localhost:8000/docs
 make check              # ruff + mypy --strict + pytest (unit + integration)
 make eval               # benchmark -> docs/eval_report.md, MLflow in ./mlruns
+make index-tuning       # HNSW parameter sweep -> docs/index_tuning.md
+make embed-external eval-embeddings   # Azure OpenAI vs ONNX (needs SKUMATCH_AOAI_ENDPOINT)
+make judge              # LLM-as-a-judge (needs a chat model; Langfuse optional)
 ```
 
 ## Repository layout
@@ -138,8 +153,11 @@ make eval               # benchmark -> docs/eval_report.md, MLflow in ./mlruns
 | `migrations/` | Alembic (HNSW, GIN tsvector, GIN trigram) |
 | `infra/bicep/` | Azure IaC (ACA, PostgreSQL B1ms, Log Analytics, jobs) |
 | `infra/helm/skumatch/` | Kubernetes chart (Deployment, Service, HPA, PDB, PgBouncer, migration hook) |
+| `infra/bicep/aoai.bicep`, `aks.bicep` | keyless Azure OpenAI (benchmark/judge), AKS target |
+| `infra/terraform/aws/` | AWS prototype: ECR, ECS Fargate, ALB, RDS pgvector, OIDC role |
 | `infra/scripts/` | cleanup, deploy, OIDC setup, budget |
-| `docs/adr/` | ADR-001 pooling on B1ms, ADR-002 ACA vs AKS TCO, ADR-003 cross-region topology |
+| `prompts/judge/` | versioned LLM-judge prompts |
+| `docs/adr/` | 001 pooling on B1ms · 002 ACA vs AKS · 003 cross-region topology · 004 embedding provider · 005 AWS vs ACA |
 
 ## Cost analysis (Azure for Students)
 
