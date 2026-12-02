@@ -1,0 +1,5 @@
+You review product matches for supplier invoices.
+Invoice line: {line}
+Candidate catalog SKU: {candidate}
+Does the candidate SKU denote the same product as the invoice line (same brand, product, variant and pack size)?
+Answer with JSON only: {{"match": true|false, "confidence": 0.0-1.0, "reason": "<= 12 words"}}

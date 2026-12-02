@@ -246,29 +246,6 @@ async def run(args: argparse.Namespace) -> None:
                 }
             )
 
-    judge_summary = None
-    if args.llm_judge:
-        from skumatch.evaluation.llm_judge import LLMJudge
-
-        judge = LLMJudge.from_env()
-        if judge is None:
-            print("--llm-judge requested but no OPENAI_API_KEY/GEMINI_API_KEY set: skipping")
-        else:
-            verdicts = []
-            for m in misses[: args.llm_judge_max]:
-                if m["pred"] is None or m["truth"] is None:
-                    continue
-                desc = lambda s: f"{s['brand']} {s['name']} {s['quantity_raw']}"  # noqa: E731
-                verdicts.append(
-                    judge.judge(m["line"], desc(m["truth"]), desc(m["pred"])).equivalent
-                )
-            judge_summary = {
-                "provider": judge.provider,
-                "model": judge.model,
-                "judged": len(verdicts),
-                "equivalent_rate": float(np.mean(verdicts)) if verdicts else 0.0,
-            }
-
     # ---------------------------------------------------------------- MLflow
     run_id = None
     if not args.no_mlflow:
@@ -401,15 +378,6 @@ async def run(args: argparse.Namespace) -> None:
     notes = Path("docs/eval_notes.md")
     if notes.exists():
         md += ["", notes.read_text(encoding="utf-8").strip()]
-    if judge_summary:
-        md += [
-            "",
-            "## LLM-as-a-judge (optional)",
-            "",
-            f"{judge_summary['judged']} misses judged by {judge_summary['provider']} "
-            f"`{judge_summary['model']}`: {judge_summary['equivalent_rate']:.0%} were judged "
-            "equivalent products (label noise / duplicate SKUs).",
-        ]
     md.append("")
     args.out.write_text("\n".join(md), encoding="utf-8")
     print(f"wrote {args.out}")
@@ -448,10 +416,6 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=Path("docs/eval_report.md"))
     parser.add_argument("--latency-n", type=int, default=200)
     parser.add_argument("--no-mlflow", action="store_true")
-    parser.add_argument(
-        "--llm-judge", action="store_true", help="needs OPENAI_API_KEY or GEMINI_API_KEY"
-    )
-    parser.add_argument("--llm-judge-max", type=int, default=50)
     asyncio.run(run(parser.parse_args()))
 
 
