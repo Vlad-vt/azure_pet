@@ -152,14 +152,14 @@ soft-deleted Cognitive Services accounts; no soft-deleted Key Vaults existed.
 | Resource group | `rg-skumatch-chn` | switzerlandnorth | Succeeded |
 | Log Analytics | `skumatch-logs` (30 d, 0.15 GB/day cap) | switzerlandnorth | Succeeded |
 | ACA environment | `skumatch-env` (`environmentMode: WorkloadProfiles`, Consumption) | switzerlandnorth | Succeeded |
-| Container App | `skumatch-api` (0.5 vCPU / 1 GiB, min 0 / max 2), image `:94fbc89176a1` | switzerlandnorth | Running (scale-to-zero) |
-| ACA Jobs | `skumatch-migrate`, `skumatch-ingest` | switzerlandnorth | both Succeeded (2026-11-24) |
+| Container App | `skumatch-api` (0.5 vCPU / 1 GiB, min 0 / max 2), image `:9c122c5fb798` | switzerlandnorth | Running (scale-to-zero), smoke-tested 2026-12-03 |
+| ACA Jobs | `skumatch-migrate`, `skumatch-ingest` (image `:9c122c5fb798`) | switzerlandnorth | migrate Succeeded 2026-12-03 (Alembic head = 0002) |
 | Budget | `skumatch-monthly` ($30; alerts $5/$15/$30 → Owner) | subscription | Active |
 | Entra app | `gh-oidc-skumatch` (federated: `main`, `environment:production`; Contributor on RG) | tenant | Active |
 | Azure OpenAI | `infra/bicep/aoai.bicep` | germanywestcentral (EU data zone) | **not created** — Azure `715-123420` |
 | PostgreSQL Flexible | `skumatch-pg-t6ucewwfw43f6` (B1ms, PG 16, 32 GiB, no HA) | **denmarkeast** | **Stopped** |
 
-Public URL (after the real image is deployed):
+Public URL:
 `https://skumatch-api.lemonisland-f8af8152.switzerlandnorth.azurecontainerapps.io`
 
 Container images: `ghcr.io/vlad-vt/azure_pet:<sha12>` + `:latest`, built by `deploy.yml`.
@@ -220,6 +220,9 @@ Hence the API runs in `switzerlandnorth` and the database in `denmarkeast`; see
   *skipped* (not failed) until the `AZURE_RG` variable is set.
 - `db-power.yml` runs every 5 days as requested; worst case after Azure's 7-day auto-start is
   ~4 days of B1ms compute (≈ $1.6). A daily schedule would cap it at < 1 day.
+- **Incident 2026-12-03:** the DB was found `Ready` — Azure auto-started it 7 days after the
+  2026-11-24 stop, and `db-power.yml` could not stop it because the OIDC secrets are still missing
+  in GitHub. Stopped manually; adding the 3 secrets re-enables the automatic stop.
 - `/healthz` never touches the DB so a stopped database does not crash-loop replicas; `/readyz`
   reports 503 instead. The image cannot be built in the cloud dev container (no Docker daemon);
   the runtime environment was verified with `uv sync --frozen --no-dev --extra data --no-editable`.
