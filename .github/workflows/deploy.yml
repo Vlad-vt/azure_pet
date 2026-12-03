@@ -2,9 +2,11 @@
 # -> new Container App revision (readiness-gated, zero downtime) -> smoke test.
 #
 # Passwordless: azure/login uses GitHub OIDC federated credentials (no client secret).
-# Required repository secrets : AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID
+# Required Actions secrets (repository or `production` environment): AZURE_CLIENT_ID,
+# AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID
 # Optional repository secret  : GHCR_PULL_TOKEN (only if the ghcr.io package stays private)
-# Required repository variables: AZURE_RG, ACA_APP, ACA_MIGRATE_JOB, ACA_INGEST_JOB, PG_SERVER
+# Optional repository variables (defaults = the deployed resource names): AZURE_RG, ACA_APP,
+# ACA_MIGRATE_JOB, ACA_INGEST_JOB, PG_SERVER
 name: deploy
 
 on:
@@ -60,9 +62,37 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+  config:
+    name: deployment configuration
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    # Same environment as the release job, so environment-level secrets are visible here too.
+    environment: production
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - id: check
+        env:
+          HAS_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID != '' }}
+          HAS_TENANT_ID: ${{ secrets.AZURE_TENANT_ID != '' }}
+          HAS_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID != '' }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          missing=()
+          [ "$HAS_CLIENT_ID" = true ] || missing+=(AZURE_CLIENT_ID)
+          [ "$HAS_TENANT_ID" = true ] || missing+=(AZURE_TENANT_ID)
+          [ "$HAS_SUBSCRIPTION_ID" = true ] || missing+=(AZURE_SUBSCRIPTION_ID)
+          if [ ${#missing[@]} -eq 0 ]; then echo "ready=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "ready=false" >> "$GITHUB_OUTPUT"
+          msg="missing Actions secrets: ${missing[*]} (Settings → Secrets and variables → Actions; see HANDOFF.md)"
+          # Manual runs fail loudly; pushes skip the release so main stays green until OIDC is set up.
+          if [ "$EVENT" = workflow_dispatch ]; then echo "::error::$msg"; exit 1; fi
+          echo "::warning::$msg — release skipped"
+
   release:
     name: migrate · deploy · smoke test
-    needs: image
+    needs: [image, config]
+    if: needs.config.outputs.ready == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production
@@ -71,31 +101,12 @@ jobs:
       id-token: write
     env:
       IMAGE: ${{ needs.image.outputs.image }}
-      RG: ${{ vars.AZURE_RG }}
-      APP: ${{ vars.ACA_APP }}
-      MIGRATE_JOB: ${{ vars.ACA_MIGRATE_JOB }}
-      INGEST_JOB: ${{ vars.ACA_INGEST_JOB }}
-      PG_SERVER: ${{ vars.PG_SERVER }}
+      RG: ${{ vars.AZURE_RG || 'rg-skumatch-chn' }}
+      APP: ${{ vars.ACA_APP || 'skumatch-api' }}
+      MIGRATE_JOB: ${{ vars.ACA_MIGRATE_JOB || 'skumatch-migrate' }}
+      INGEST_JOB: ${{ vars.ACA_INGEST_JOB || 'skumatch-ingest' }}
+      PG_SERVER: ${{ vars.PG_SERVER || 'skumatch-pg-t6ucewwfw43f6' }}
     steps:
-      # Variables/secrets may live at repository or `production` environment level; both are
-      # visible to steps (a job-level `if:` cannot see environment-level values).
-      - name: Check deployment configuration
-        env:
-          HAS_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID != '' }}
-          HAS_TENANT_ID: ${{ secrets.AZURE_TENANT_ID != '' }}
-          HAS_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID != '' }}
-        run: |
-          missing=()
-          [ "$HAS_CLIENT_ID" = true ] || missing+=(secret:AZURE_CLIENT_ID)
-          [ "$HAS_TENANT_ID" = true ] || missing+=(secret:AZURE_TENANT_ID)
-          [ "$HAS_SUBSCRIPTION_ID" = true ] || missing+=(secret:AZURE_SUBSCRIPTION_ID)
-          for v in RG APP MIGRATE_JOB INGEST_JOB PG_SERVER; do
-            [ -n "${!v}" ] || missing+=("var:$v")
-          done
-          if [ ${#missing[@]} -gt 0 ]; then
-            echo "::error::missing configuration: ${missing[*]} (see HANDOFF.md, Stage 6)"; exit 1
-          fi
-
       - name: Azure login (OIDC, no secrets)
         uses: azure/login@v2
         with:

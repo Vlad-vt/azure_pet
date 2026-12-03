@@ -31,8 +31,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      RG: ${{ vars.AZURE_RG }}
-      PG_SERVER: ${{ vars.PG_SERVER }}
+      RG: ${{ vars.AZURE_RG || 'rg-skumatch-chn' }}
+      PG_SERVER: ${{ vars.PG_SERVER || 'skumatch-pg-t6ucewwfw43f6' }}
       ACTION: ${{ github.event_name == 'schedule' && 'stop' || inputs.action }}
     steps:
       - uses: azure/login@v2

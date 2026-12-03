@@ -225,12 +225,12 @@ Hence the API runs in `switzerlandnorth` and the database in `denmarkeast`; see
   the runtime environment was verified with `uv sync --frozen --no-dev --extra data --no-editable`.
 
 ## Exact Next Steps
-1. **Owner — GitHub configuration.** Settings → Secrets and variables → **Actions** (not
-   Codespaces/Dependabot): secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`;
-   variables `AZURE_RG=rg-skumatch-chn`, `ACA_APP=skumatch-api`, `ACA_MIGRATE_JOB=skumatch-migrate`,
-   `ACA_INGEST_JOB=skumatch-ingest`, `PG_SERVER=skumatch-pg-t6ucewwfw43f6`. Then Actions → deploy →
-   Run workflow → expect green (configuration check, OIDC login, DB start, migration gate,
-   revision, smoke test, DB back to Stopped); Actions → db-power → `status`.
+1. **Owner — GitHub secrets (3).** Settings → Secrets and variables → **Actions** → *Secrets* →
+   *New repository secret* (not Codespaces/Dependabot): `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`,
+   `AZURE_SUBSCRIPTION_ID`. Resource names default in the workflows (variables optional).
+   Until then `deploy` on push warns and skips the release (main stays green); a manual run
+   fails with the list of missing secrets (verified 2026-12-03: none visible yet). Afterwards:
+   Actions → deploy → Run workflow → expect green; Actions → db-power → `status`.
 2. **Owner — Azure OpenAI.** Azure returns `715-123420 unusual activity` for any Cognitive
    Services account. Try once in the portal (Azure OpenAI → Create, `germanywestcentral`); if it
    is blocked too, open a support request. Then:
