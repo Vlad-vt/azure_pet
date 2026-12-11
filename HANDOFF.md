@@ -223,6 +223,8 @@ Hence the API runs in `switzerlandnorth` and the database in `denmarkeast`; see
 - **Incident 2026-12-03:** the DB was found `Ready` — Azure auto-started it 7 days after the
   2026-11-24 stop, and `db-power.yml` could not stop it because the OIDC secrets are still missing
   in GitHub. Stopped manually; adding the 3 secrets re-enables the automatic stop.
+- **2026-12-11:** Azure auto-started the DB again (7 days after the 2026-12-03 stop); found
+  `Ready` by the agent's scheduled guard and stopped manually. Secrets still missing.
 - `/healthz` never touches the DB so a stopped database does not crash-loop replicas; `/readyz`
   reports 503 instead. The image cannot be built in the cloud dev container (no Docker daemon);
   the runtime environment was verified with `uv sync --frozen --no-dev --extra data --no-editable`.
